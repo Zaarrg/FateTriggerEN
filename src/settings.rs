@@ -1,11 +1,12 @@
 // App settings and the folder all app files live in.
+use crate::release::repository;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 const FILE: &str = "settings.json";
 /// The published base.json (raw file, not the GitHub page).
-pub const DEFAULT_UPDATE_URL: &str = "https://raw.githubusercontent.com/Zaarrg/FateTriggerEN/master/base.json";
+pub const DEFAULT_UPDATE_URL: &str = concat!("https://raw.githubusercontent.com/", repository!(), "/master/base.json");
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Settings {

@@ -1,5 +1,6 @@
 // Layout: header, two columns of cards that follow the window size, status bar.
 use super::app::FateApp;
+use crate::release;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Disableable, h_flex, v_flex};
@@ -46,7 +47,20 @@ impl FateApp {
             .border_b_1()
             .border_color(theme.border)
             .child(v_flex().gap_0p5().child(div().text_lg().font_weight(FontWeight::BOLD).child("Fate Trigger EN")).child(muted("English text patch", cx)))
-            .child(pill(text, color))
+            .child(h_flex().gap_2().child(self.release_pill(cx)).child(pill(text, color)))
+    }
+
+    /// App version, or a link to the releases page when a newer version is published.
+    fn release_pill(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        match self.latest_release.as_deref().filter(|latest| release::is_newer(latest, release::CURRENT)) {
+            Some(latest) => pill(format!("Update available: v{latest}"), theme.warning)
+                .id("update")
+                .cursor_pointer()
+                .on_click(|_, _, cx| cx.open_url(release::RELEASES_PAGE))
+                .into_any_element(),
+            None => pill(format!("v{}", release::CURRENT), theme.muted_foreground).into_any_element(),
+        }
     }
 
     fn game_card(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -197,7 +211,7 @@ fn field(label: &'static str, input: Input, cx: &mut Context<FateApp>) -> impl I
     v_flex().gap_1p5().child(muted(label, cx)).child(input)
 }
 
-fn pill(text: &'static str, color: Hsla) -> impl IntoElement {
+fn pill(text: impl Into<SharedString>, color: Hsla) -> Div {
     h_flex()
         .gap_2()
         .items_center()
@@ -207,7 +221,7 @@ fn pill(text: &'static str, color: Hsla) -> impl IntoElement {
         .bg(color.opacity(0.15))
         .text_color(color)
         .child(div().size_2().rounded_full().bg(color))
-        .child(text)
+        .child(text.into())
 }
 
 fn muted(text: impl Into<SharedString>, cx: &mut Context<FateApp>) -> Div {

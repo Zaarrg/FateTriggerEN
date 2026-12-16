@@ -5,6 +5,7 @@
 mod formats;
 mod game;
 mod patch;
+mod release;
 mod settings;
 mod translation;
 mod ui;

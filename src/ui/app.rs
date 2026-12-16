@@ -20,6 +20,8 @@ pub struct FateApp {
     pub refreshing: bool,
     pub status: Option<(bool, String)>,
     pub game_running: bool,
+    /// Version of the latest GitHub release, once the background check has answered.
+    pub latest_release: Option<String>,
     pub fps_input: Entity<InputState>,
     pub url_input: Entity<InputState>,
 }
@@ -41,13 +43,30 @@ impl FateApp {
             refreshing: false,
             status: None,
             game_running: game::is_running(),
+            latest_release: None,
             fps_input: cx.new(|cx| InputState::new(window, cx).default_value(fps)),
             url_input: cx.new(|cx| InputState::new(window, cx).default_value(url)),
         };
         // Re-render on every keystroke so the FPS hint follows the field.
         cx.subscribe(&app.fps_input, |_, _, _: &InputEvent, cx| cx.notify()).detach();
         app.refresh(cx);
+        app.check_release(cx);
         app
+    }
+
+    /// Asks GitHub for the latest release in the background; failures (offline) are ignored.
+    fn check_release(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let latest = cx.background_executor().spawn(async { crate::release::latest() }).await;
+            if let Ok(version) = latest {
+                this.update(cx, |app, cx| {
+                    app.latest_release = Some(version);
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     /// The lobby FPS typed in the field, if it is a valid value.
