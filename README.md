@@ -16,8 +16,11 @@ Desktop app (Rust, gpui) that makes the Chinese **WeGame** version of Fate Trigg
 - optionally raises the lobby/menu frame-rate cap
 
 Game files are never modified. The patch is one extra file, `S1Game\Content\Paks\FateTriggerEN-Windows_P.pak`;
-**Remove patch** deletes it. Every key the app needs is found in the game exe on each run, so it keeps working
-after game updates.
+**Remove patch** deletes it. Every key the app needs is found in the game exe on each run, so it is designed to keep
+working after game updates.
+
+> **Personal project.** This is a tool I made for myself and share in case others find it useful. It comes as is:
+> no guaranteed updates, fixes or support, and it may stop working after any game update.
 
 ## Usage
 
@@ -51,8 +54,9 @@ Everything works offline. The app keeps its files next to the exe:
 
 ### Translation updates (optional)
 
-Set **Translation update URL** to a raw `base.json` (e.g. on GitHub). **Check for update** downloads it when its
-`revision` is higher than the local one. Leave it empty to stay offline.
+**Check for update** downloads the latest `base.json` from this repository and replaces the local one when its
+`revision` is higher. It only runs when clicked; everything else works offline. The **Translation update URL**
+setting points somewhere else if needed (a raw file URL; empty means the default).
 
 ## How it works
 
@@ -91,7 +95,7 @@ files (so `base.json` here is used).
 .\release.ps1
 ```
 
-Builds the release exe and writes `dist\FateTriggerEN-v<version>.zip` (`FateTriggerEN.exe` + `base.json`), with the
+Builds the release exe and writes `dist\FateTriggerEN-v<version>.zip` (`FateTriggerEN.exe`, `base.json`, `LICENSE.md`), with the
 version from `Cargo.toml`. `dist\` is not tracked; upload the zip to the GitHub release.
 
 `cargo test --release` with `FT_GAME` set to the install folder checks the formats against a real install
@@ -131,3 +135,11 @@ but any change to game content carries some risk. Use at your own discretion.
 
 The English translations in `base.json` were made by AI (Claude) and may contain errors or invented names.
 The code and reverse engineering were done with some AI assistance.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): free to use, change and share for any noncommercial purpose; selling it
+or using it to make money is not allowed. Provided as is, without warranty.
+
+Fate Trigger, its text and assets belong to their respective owners. This project is not affiliated with or endorsed
+by them.

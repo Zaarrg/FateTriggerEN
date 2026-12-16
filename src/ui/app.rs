@@ -192,7 +192,10 @@ impl FateApp {
 
     pub fn update(&mut self, cx: &mut Context<Self>) {
         self.save_settings(cx);
-        let url = self.settings.update_url.clone();
+        let url = match self.settings.update_url.trim() {
+            "" => crate::settings::DEFAULT_UPDATE_URL.to_string(),
+            url => url.to_string(),
+        };
         self.run("Checking for translation update", cx, move || jobs::update(&url));
     }
 }

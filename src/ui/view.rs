@@ -120,7 +120,7 @@ impl FateApp {
         card("Settings", cx)
             .child(field("Lobby FPS (0 = game default)", Input::new(&self.fps_input), cx))
             .child(self.fps_hint(cx))
-            .child(field("Translation update URL (optional, raw base.json)", Input::new(&self.url_input), cx))
+            .child(field("Translation update URL (raw base.json; empty = this project's)", Input::new(&self.url_input), cx))
             .child(h_flex().child(self.button("update", "Check for update", ButtonVariant::Secondary, FateApp::update, false, cx)))
     }
 

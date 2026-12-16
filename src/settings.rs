@@ -4,8 +4,10 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 const FILE: &str = "settings.json";
+/// The published base.json (raw file, not the GitHub page).
+pub const DEFAULT_UPDATE_URL: &str = "https://raw.githubusercontent.com/Zaarrg/FateTriggerEN/master/base.json";
 
-#[derive(Serialize, Deserialize, Clone, Default)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Settings {
     #[serde(default)]
     pub game_root: Option<PathBuf>,
@@ -15,14 +17,24 @@ pub struct Settings {
     /// Lobby FPS the installed patch was built with, to tell when a reinstall is needed.
     #[serde(default)]
     pub installed_fps: Option<u32>,
-    /// Where to download the latest base.json from; empty disables online updates.
+    /// Where "Check for update" downloads the latest base.json from; empty means the default.
     #[serde(default)]
     pub update_url: String,
 }
 
+impl Default for Settings {
+    fn default() -> Self {
+        Self { game_root: None, lobby_fps: 0, installed_fps: None, update_url: DEFAULT_UPDATE_URL.into() }
+    }
+}
+
 impl Settings {
     pub fn load() -> Self {
-        std::fs::read_to_string(data_dir().join(FILE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        let mut settings: Self = std::fs::read_to_string(data_dir().join(FILE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        if settings.update_url.trim().is_empty() {
+            settings.update_url = DEFAULT_UPDATE_URL.into();
+        }
+        settings
     }
 
     pub fn save(&self) -> Result<()> {
