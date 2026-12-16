@@ -1,9 +1,12 @@
 # Fate Trigger EN
 
 <p align="center">
-  <img src="docs/screenshots/lobby-battle-royale.webp" width="32%" alt="Battle royale lobby in English">
-  <img src="docs/screenshots/lobby-extraction.webp" width="32%" alt="Extraction lobby in English">
-  <img src="docs/screenshots/draw.webp" width="32%" alt="Draw screen in English">
+  <img src="docs/screenshots/lobby-battle-royale.webp" width="49%" alt="Battle royale lobby in English">
+  <img src="docs/screenshots/lobby-extraction.webp" width="49%" alt="Extraction lobby in English">
+</p>
+<p align="center">
+  <img src="docs/screenshots/inventory.webp" width="49%" alt="Inventory in English">
+  <img src="docs/screenshots/draw.webp" width="49%" alt="Draw screen in English">
 </p>
 
 Desktop app (Rust, gpui) that makes the Chinese **WeGame** version of Fate Trigger playable in English:
