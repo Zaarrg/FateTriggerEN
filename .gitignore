@@ -1,0 +1,9 @@
+/target
+/dist
+# Private research notes and prototypes
+/analysis
+# Per-user app files (next to the exe, or in the project folder in dev builds)
+/backups
+/settings.json
+/user.json
+/new.json
