@@ -67,11 +67,14 @@ fn running_root() -> Option<PathBuf> {
     exe.ancestors().nth(4).map(PathBuf::from).filter(|root| is_game_root(root))
 }
 
+/// The game (S1Game-*) or its launcher (FateTrigger.exe). Name prefixes alone are not enough:
+/// this tool's own exe is FateTriggerEN.exe.
 pub fn is_running() -> bool {
+    let own = sysinfo::get_current_pid().ok();
     let mut system = System::new();
     system.refresh_processes(ProcessesToUpdate::All, true);
-    system.processes().values().any(|p| {
+    system.processes().values().filter(|p| Some(p.pid()) != own).any(|p| {
         let name = p.name().to_string_lossy().to_lowercase();
-        name.starts_with("s1game") || name.starts_with("fatetrigger")
+        name.starts_with("s1game") || name == "fatetrigger.exe"
     })
 }
