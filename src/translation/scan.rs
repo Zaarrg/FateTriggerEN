@@ -4,7 +4,6 @@
 // The namespace often differs from the file name (SD_Season uses "SD_Seanson"), so it is read from the data;
 // when they differ, entries are recorded under both, in case the game still uses an older namespace.
 use crate::game::files::GameFiles;
-use anyhow::Result;
 use std::collections::HashMap;
 
 /// (namespace, key) -> Chinese source text.
@@ -22,7 +21,7 @@ fn wanted(path: &str) -> bool {
         && (ROOTS.iter().any(|r| path.contains(r)) || (path.contains(WIDGET_ROOT) && WIDGET_PREFIXES.iter().any(|p| name.starts_with(p))))
 }
 
-pub fn scan(files: &mut GameFiles) -> Result<Texts> {
+pub fn scan(files: &mut GameFiles) -> Texts {
     let mut texts = Texts::new();
     files.for_each(wanted, |path, data| {
         let stem = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".uexp");
@@ -32,8 +31,8 @@ pub fn scan(files: &mut GameFiles) -> Result<Texts> {
             namespaces.push(stem.to_string());
         }
         scan_asset(data, &namespaces, &mut texts);
-    })?;
-    Ok(texts)
+    });
+    texts
 }
 
 /// `table_namespaces` is empty for regular assets, or the namespaces of a string table.

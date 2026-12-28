@@ -1,4 +1,5 @@
 // App settings and the folder all app files live in.
+use crate::log;
 use crate::release::repository;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -31,10 +32,21 @@ impl Default for Settings {
 
 impl Settings {
     pub fn load() -> Self {
-        let mut settings: Self = std::fs::read_to_string(data_dir().join(FILE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let path = data_dir().join(FILE);
+        let mut settings = match std::fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|error| {
+                log::warn(format!("{} is not valid, using defaults: {error}", path.display()));
+                Self::default()
+            }),
+            Err(error) => {
+                log::info(format!("No settings read from {}: {error}", path.display()));
+                Self::default()
+            }
+        };
         if settings.update_url.trim().is_empty() {
             settings.update_url = DEFAULT_UPDATE_URL.into();
         }
+        log::info(format!("Settings: game folder {:?}, lobby FPS {}, installed FPS {:?}, update URL {}", settings.game_root, settings.lobby_fps, settings.installed_fps, settings.update_url));
         settings
     }
 

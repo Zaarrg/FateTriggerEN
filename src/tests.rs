@@ -77,3 +77,43 @@ fn diagnose_strings() {
         println!("DIAG {word}: {} asset keys {:?} | planned {:?}", keys.len(), keys.iter().take(3).collect::<Vec<_>>(), planned);
     }
 }
+
+/// Needs no game: a small fake install with a base pak, a hotfix and unusable paks.
+#[test]
+fn skips_unreadable_paks_and_prefers_hotfixes() {
+    use crate::formats::pak::{Footer, write};
+    use base64::Engine;
+    let root = std::env::temp_dir().join(format!("fate-trigger-en-paks-{}", std::process::id()));
+    let paks = root.join(crate::game::PAKS);
+    std::fs::create_dir_all(&paks).unwrap();
+    let key = [7u8; 32];
+    let exe = format!("\0{}\0", base64::engine::general_purpose::STANDARD.encode(key));
+    let base = Footer { encrypted_index: true, version: 14, index_offset: 0, index_size: 0, compression: vec![0; 160], first_block: [0; 16] };
+    let pak = |files: &[(&str, &str)], key| write(&files.iter().map(|(p, c)| (p.to_string(), c.as_bytes().to_vec())).collect(), key, &base);
+    let game = pak(&[("S1Game/a.uexp", "old"), ("S1Game/b.uexp", "base")], &key);
+    std::fs::write(paks.join("pakchunk0-Windows.pak"), &game).unwrap();
+    std::fs::write(paks.join("patch_10000_p.pak"), pak(&[("S1Game/a.uexp", "new")], &key)).unwrap();
+    std::fs::write(paks.join("a_other_mod.pak"), pak(&[("S1Game/a.uexp", "mod")], &[9u8; 32])).unwrap();
+    std::fs::write(paks.join("empty.pak"), b"").unwrap();
+    std::fs::write(paks.join("pakchunk1-Windows.pak"), &game[..game.len() - 40]).unwrap();
+
+    let mut files = GameFiles::open(&root, exe.as_bytes()).unwrap();
+    let mut visited = Vec::new();
+    files.for_each(|_| true, |path, data| visited.push((path.to_string(), String::from_utf8_lossy(data).to_string())));
+    visited.sort();
+    let skipped = files.skipped.join(" | ");
+    let read = files.read("S1Game/a.uexp").unwrap();
+    // The hotfix loses its data after opening: its file is noted and the base copy is used.
+    std::fs::OpenOptions::new().write(true).open(paks.join("patch_10000_p.pak")).unwrap().set_len(10).unwrap();
+    let mut fallback = String::new();
+    files.for_each(|path| path == "S1Game/a.uexp", |_, data| fallback = String::from_utf8_lossy(data).to_string());
+    let damaged = files.skipped.last().unwrap().clone();
+    drop(files);
+    std::fs::remove_dir_all(&root).unwrap();
+    println!("skipped: {skipped}");
+    assert_eq!(visited, [("S1Game/a.uexp".into(), "new".into()), ("S1Game/b.uexp".into(), "base".into())]);
+    assert_eq!(read, b"new");
+    assert_eq!(fallback, "old");
+    assert!(damaged.contains("patch_10000_p.pak") && damaged.contains("S1Game/a.uexp"), "{damaged}");
+    assert!(["a_other_mod.pak", "empty.pak", "pakchunk1-Windows.pak"].iter().all(|name| skipped.contains(name)), "{skipped}");
+}

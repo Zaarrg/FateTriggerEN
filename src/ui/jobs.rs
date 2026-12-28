@@ -1,5 +1,6 @@
 // Work the UI runs on a background thread. Every job returns an Outcome or an error message.
-use crate::game::{self, files::GameFiles, save};
+use crate::game::{self, files::{GameFiles, unreadable}, save};
+use crate::log;
 use crate::patch::{self, Analysis};
 use crate::settings::{backups_dir, data_dir};
 use crate::translation::files::{self, NEW, TextFile};
@@ -37,14 +38,23 @@ pub fn load_info(root: &Path) -> GameInfo {
             info.text_language = save.language(save::TEXT_FIELD).ok().map(Into::into);
             info.voice_language = save.language(save::VOICE_FIELD).ok().map(Into::into);
         }
-        Err(error) => info.save_error = Some(error.to_string()),
+        Err(error) => {
+            log::warn(format!("Save file not read: {error:#}"));
+            info.save_error = Some(format!("{error:#}"));
+        }
     }
+    log::info(format!("Game {}: text {:?}, voice {:?}, patch installed {}", info.version, info.text_language, info.voice_language, info.patch_installed));
     info
 }
 
 /// Translation files currently next to the exe.
 fn texts() -> Result<(TextFile, TextFile)> {
-    Ok((TextFile::load(&data_dir().join(files::BASE))?, TextFile::load(&data_dir().join(files::USER))?))
+    let (base, user) = (TextFile::load(&data_dir().join(files::BASE))?, TextFile::load(&data_dir().join(files::USER))?);
+    log::info(format!("Translations: base.json revision {} with {} texts, user.json {} texts", base.revision, base.texts.len(), user.texts.len()));
+    if base.texts.is_empty() {
+        log::warn("base.json is missing or empty; it must be next to the exe");
+    }
+    Ok((base, user))
 }
 
 pub fn analyze(root: &Path) -> Result<Outcome> {
@@ -64,9 +74,15 @@ pub fn install(root: &Path, analysis: &Analysis, lobby_fps: u32) -> Result<Outco
     let (base, user) = texts()?;
     let plan = analysis.plan(&base, &user);
     patch::install(root, &analysis.build(&plan, lobby_fps)?)?;
-    let language = set_language(root, "en-US").map_err(|e| format!(" Text language not changed: {e}")).err().unwrap_or_default();
+    let language = match set_language(root, "en-US") {
+        Ok(_) => String::new(),
+        Err(error) => {
+            log::warn(format!("Text language not changed: {error:#}"));
+            format!(" Text language not changed: {error:#}")
+        }
+    };
     let fps = if lobby_fps > 0 { format!(", lobby FPS {lobby_fps}") } else { String::new() };
-    let message = format!("Patch installed: {} texts added{fps}. {} still untranslated.{language}", plan.entries.len(), plan.missing.len());
+    let message = format!("Patch installed: {} texts added{fps}. {} still untranslated.{language}{}", plan.entries.len(), plan.missing.len(), unreadable(&analysis.skipped));
     Ok(Outcome::Installed(message, lobby_fps))
 }
 
@@ -82,7 +98,8 @@ pub fn set_language(root: &Path, language: &str) -> Result<String> {
         return Ok(format!("Text language is already {language}."));
     }
     let encoded = save.with_language(save::TEXT_FIELD, language)?;
-    save::replace(&save.path, encoded.as_bytes(), &backups_dir(), &game::version(root), |c| save.is_unchanged(c))?;
+    let backup = save::replace(&save.path, encoded.as_bytes(), &backups_dir(), &game::version(root), |c| save.is_unchanged(c))?;
+    log::info(format!("Text language changed to {language}, backup {}", backup.display()));
     Ok(format!("Text language set to {language}."))
 }
 
@@ -99,7 +116,7 @@ pub fn export_new(analysis: &Analysis) -> Result<Outcome> {
     let plan = analysis.plan(&base, &user);
     let file = TextFile { revision: 0, game_version: String::new(), texts: plan.missing.iter().map(|t| (t.clone(), String::new())).collect() };
     file.save(&data_dir().join(NEW))?;
-    Ok(Outcome::Message(format!("Wrote {} untranslated texts to {}.", file.texts.len(), data_dir().join(NEW).display())))
+    Ok(Outcome::Message(format!("Wrote {} untranslated texts to {}.{}", file.texts.len(), data_dir().join(NEW).display(), unreadable(&analysis.skipped))))
 }
 
 pub fn merge_new() -> Result<Outcome> {
@@ -108,5 +125,6 @@ pub fn merge_new() -> Result<Outcome> {
 }
 
 pub fn update(url: &str) -> Result<Outcome> {
+    log::info(format!("Downloading {url}"));
     Ok(Outcome::Message(files::update_base(&data_dir(), url)?))
 }

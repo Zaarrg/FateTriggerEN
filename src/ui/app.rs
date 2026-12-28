@@ -1,6 +1,7 @@
 // App state and actions. Slow work runs through `run`, which moves it off the UI thread.
 use super::jobs::{self, GameInfo, Outcome};
-use crate::game;
+use crate::game::{self, files::unreadable};
+use crate::log;
 use crate::patch::Analysis;
 use crate::settings::Settings;
 use crate::translation::resolve::Stats;
@@ -58,6 +59,10 @@ impl FateApp {
     fn check_release(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let latest = cx.background_executor().spawn(async { crate::release::latest() }).await;
+            log::info(match &latest {
+                Ok(version) => format!("Latest release: v{version}"),
+                Err(error) => format!("Release check failed: {error:#}"),
+            });
             if let Ok(version) = latest {
                 this.update(cx, |app, cx| {
                     app.latest_release = Some(version);
@@ -85,11 +90,13 @@ impl FateApp {
         }
         self.busy = Some(label);
         self.status = None;
+        log::info(format!("{label}: started, game running {}", game::is_running()));
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx.background_executor().spawn(async move { job() }).await;
             this.update(cx, |app, cx| {
                 app.busy = None;
+                log::info(format!("{label}: ended"));
                 app.finish(result, cx);
                 cx.notify();
             })
@@ -101,23 +108,35 @@ impl FateApp {
     fn finish(&mut self, result: Result<Outcome>, cx: &mut Context<Self>) {
         match result {
             Ok(Outcome::Analysis(analysis, stats)) => {
+                if !analysis.skipped.is_empty() {
+                    self.fail(unreadable(&analysis.skipped).trim_start().to_string());
+                }
                 self.analysis = Some(analysis);
                 self.stats = Some(stats);
             }
             Ok(Outcome::Installed(message, fps)) => {
                 self.settings.installed_fps = Some(fps);
-                self.settings.save().ok();
+                if let Err(error) = self.settings.save() {
+                    log::warn(format!("Could not save settings: {error:#}"));
+                }
                 self.finish(Ok(Outcome::Message(message)), cx);
             }
             Ok(Outcome::Message(message)) => {
+                log::info(&message);
                 self.status = Some((true, message));
                 if let Some(analysis) = &self.analysis {
                     self.stats = jobs::stats(analysis).ok();
                 }
                 self.refresh(cx);
             }
-            Err(error) => self.status = Some((false, format!("{error:#}"))),
+            Err(error) => self.fail(format!("{error:#}")),
         }
+    }
+
+    /// Shows an error in the status bar and logs it.
+    fn fail(&mut self, message: String) {
+        log::error(&message);
+        self.status = Some((false, message));
     }
 
     /// Re-reads the game state in the background without blocking the buttons.
@@ -144,7 +163,7 @@ impl FateApp {
     pub fn browse(&mut self, cx: &mut Context<Self>) {
         let Some(dir) = rfd::FileDialog::new().set_title("Select the Fate Trigger folder (contains S1Game)").pick_folder() else { return };
         if !game::is_game_root(&dir) {
-            self.status = Some((false, "That folder does not contain S1Game\\Binaries\\Win64\\S1Game-Win64-Shipping.exe.".into()));
+            self.fail(format!("{} does not contain S1Game\\Binaries\\Win64\\S1Game-Win64-Shipping.exe.", dir.display()));
             return;
         }
         self.settings.game_root = Some(dir);
@@ -163,7 +182,7 @@ impl FateApp {
         self.settings.lobby_fps = fps.unwrap_or(self.settings.lobby_fps);
         self.settings.update_url = self.url_input.read(cx).value().trim().to_string();
         if let Err(error) = self.settings.save() {
-            self.status = Some((false, format!("Could not save settings: {error}")));
+            self.fail(format!("Could not save settings: {error:#}"));
         }
         fps
     }

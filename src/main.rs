@@ -4,6 +4,7 @@
 
 mod formats;
 mod game;
+mod log;
 mod patch;
 mod release;
 mod settings;
@@ -13,5 +14,6 @@ mod ui;
 mod tests;
 
 fn main() {
+    log::init(settings::data_dir());
     ui::run();
 }

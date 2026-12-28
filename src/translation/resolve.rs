@@ -37,7 +37,7 @@ pub fn resolve(found: &Texts, zh: &Texts, en: &Texts, base: &TextFile, user: &Te
     let candidates = zh.iter().chain(found.iter()).filter(|(key, source)| !en.contains_key(*key) || zh.get(*key) != Some(*source));
     let mut seen = BTreeSet::new();
     for ((ns, key), source) in candidates {
-        if !seen.insert((ns, key)) || source.trim_start().starts_with("##") {
+        if !seen.insert((ns, key)) || source.trim().is_empty() || source.trim_start().starts_with("##") {
             continue;
         }
         let old_key = (String::new(), key.clone());

@@ -6,6 +6,7 @@
 use crate::formats::locres::LocRes;
 use crate::formats::{crypto::Key, pak};
 use crate::game::{self, files::GameFiles};
+use crate::log;
 use crate::translation::files::TextFile;
 use crate::translation::resolve::{self, Plan};
 use crate::translation::scan::{self, Texts};
@@ -30,20 +31,25 @@ pub struct Analysis {
     engine_ini: Vec<u8>,
     key: Key,
     footer: pak::Footer,
+    /// Pak files that could not be read, see `GameFiles::skipped`.
+    pub skipped: Vec<String>,
 }
 
 impl Analysis {
     /// Reads the keys, the locres files and scans all DataTables and widgets (slow: tens of seconds).
     pub fn read(root: &Path) -> Result<Self> {
         let exe = GameFiles::read_exe(root)?;
+        log::info(format!("Read game exe, {} bytes, game version {}", exe.len(), game::version(root)));
         let mut files = GameFiles::open(root, &exe)?;
         let en_locres = files.read(EN_LOCRES)?;
         let zh_locres = files.read(ZH_LOCRES)?;
         let zh = LocRes::read(&zh_locres)?.texts();
         let en = LocRes::read(&en_locres)?.texts();
+        log::info(format!("Game text tables: {} English, {} Chinese entries", en.len(), zh.len()));
         let engine_ini = files.read(ENGINE_INI)?;
-        let found = scan::scan(&mut files)?;
-        Ok(Self { found, zh, en, en_locres, zh_locres, engine_ini, key: files.key, footer: files.footer().clone() })
+        let found = scan::scan(&mut files);
+        log::info(format!("Scanned game files: {} Chinese texts", found.len()));
+        Ok(Self { found, zh, en, en_locres, zh_locres, engine_ini, key: files.key, footer: files.footer, skipped: files.skipped })
     }
 
     #[cfg(test)]
@@ -94,7 +100,8 @@ pub fn install(root: &Path, bytes: &[u8]) -> Result<()> {
     ensure!(!game::is_running(), "Close Fate Trigger first.");
     let path = pak_path(root);
     let temporary = path.with_extension("tmp");
-    std::fs::write(&temporary, bytes)?;
+    log::info(format!("Writing patch, {} bytes, to {}", bytes.len(), path.display()));
+    std::fs::write(&temporary, bytes).with_context(|| format!("Could not write {}", temporary.display()))?;
     std::fs::rename(&temporary, &path).context("Could not place the patch in the Paks folder")?;
     ensure!(std::fs::read(&path)? == bytes, "Patch readback mismatch.");
     Ok(())
@@ -104,7 +111,7 @@ pub fn remove(root: &Path) -> Result<()> {
     ensure!(!game::is_running(), "Close Fate Trigger first.");
     let path = pak_path(root);
     if path.is_file() {
-        std::fs::remove_file(path)?;
+        std::fs::remove_file(&path).with_context(|| format!("Could not delete {}", path.display()))?;
     }
     Ok(())
 }

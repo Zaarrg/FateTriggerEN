@@ -20,7 +20,10 @@ pub struct Entry {
 }
 
 pub struct Pak {
+    /// File name, for messages.
+    pub name: String,
     file: File,
+    len: u64,
     key: Key,
     pub footer: Footer,
     pub entries: Vec<Entry>,
@@ -30,7 +33,9 @@ impl Pak {
     pub fn open(path: &Path, key: &Key) -> Result<Self> {
         let mut file = File::open(path).with_context(|| format!("Cannot open {}", path.display()))?;
         let footer = read_footer(&mut file)?;
-        let mut pak = Self { file, key: *key, footer, entries: Vec::new() };
+        let len = file.metadata()?.len();
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let mut pak = Self { name, file, len, key: *key, footer, entries: Vec::new() };
         let index = pak.read_blob(pak.footer.index_offset, pak.footer.index_size)?;
         let mut r = Reader::at(&index, 0);
         let mount = r.fstring()?;
@@ -88,6 +93,7 @@ impl Pak {
 
     fn read_at(&mut self, offset: u64, len: u64, encrypted: bool) -> Result<Vec<u8>> {
         let len = if encrypted { len.div_ceil(16) * 16 } else { len };
+        ensure!(offset.checked_add(len).is_some_and(|end| end <= self.len), "data outside the file, incomplete or damaged");
         let mut data = vec![0u8; len as usize];
         self.file.seek(SeekFrom::Start(offset))?;
         self.file.read_exact(&mut data)?;
@@ -106,13 +112,13 @@ impl Pak {
 /// Reads the footer and the first 16 bytes of the index (used to find the pak key).
 pub fn read_footer(file: &mut File) -> Result<Footer> {
     let len = file.seek(SeekFrom::End(0))?;
-    ensure!(len >= FOOTER_LEN, "Not a pak file");
+    ensure!(len >= FOOTER_LEN, "not a pak file, only {len} bytes");
     let mut raw = vec![0u8; FOOTER_LEN as usize];
     file.seek(SeekFrom::Start(len - FOOTER_LEN))?;
     file.read_exact(&mut raw)?;
     let mut r = Reader::at(&raw, 16);
     let encrypted_index = r.bytes(1)?[0] != 0;
-    ensure!(r.u32()? == MAGIC, "Not a pak file");
+    ensure!(r.u32()? == MAGIC, "no pak signature, incomplete or another format");
     let version = r.i32()?;
     let (index_offset, index_size) = (r.u64()?, r.u64()?);
     r.bytes(20)?;

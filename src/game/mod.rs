@@ -3,6 +3,7 @@ pub mod files;
 pub mod keys;
 pub mod save;
 
+use crate::log;
 use std::path::{Path, PathBuf};
 use sysinfo::{ProcessesToUpdate, System};
 
@@ -39,6 +40,7 @@ pub fn detect() -> Option<PathBuf> {
         }
     };
     if let Some(root) = running_root() {
+        log::info(format!("Game folder from the running game: {}", root.display()));
         return Some(root);
     }
     if let Some(dir) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_path_buf())) {
@@ -56,6 +58,7 @@ pub fn detect() -> Option<PathBuf> {
             }
         }
     }
+    log::info(format!("Game folders found: {found:?}"));
     (found.len() == 1).then(|| found.remove(0))
 }
 

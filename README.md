@@ -45,6 +45,7 @@ Everything works offline. The app keeps its files next to the exe:
 | `new.json` | Written by **Export new.json**: texts no file translates yet, with empty values to fill in |
 | `settings.json` | Game folder, lobby FPS, update URL |
 | `backups\` | Save file backups |
+| `FateTriggerEN.log` | Only written after a warning, error or crash: every step the app took. Attach it to bug reports (it contains folder paths, no keys) |
 
 ### New texts after a game update
 

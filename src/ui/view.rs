@@ -1,6 +1,6 @@
 // Layout: header, two columns of cards that follow the window size, status bar.
 use super::app::FateApp;
-use crate::release;
+use crate::{log, release};
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Disableable, h_flex, v_flex};
@@ -168,7 +168,19 @@ impl FateApp {
             (None, Some((false, message))) => (theme.danger, message.clone()),
             (None, None) => (theme.muted_foreground, "Ready".into()),
         };
-        div().w_full().flex_shrink_0().px_5().py_3().border_t_1().border_color(theme.border).text_color(color).child(text)
+        h_flex()
+            .w_full()
+            .flex_shrink_0()
+            .justify_between()
+            .gap_4()
+            .px_5()
+            .py_3()
+            .border_t_1()
+            .border_color(theme.border)
+            .child(div().min_w_0().text_color(color).child(text))
+            .children(log::written().map(|path| {
+                Button::new("log").label("Show log file").with_variant(ButtonVariant::Secondary).on_click(move |_, _, cx| cx.reveal_path(&path))
+            }))
     }
 
     fn button(&self, id: &'static str, label: &'static str, variant: ButtonVariant, action: Handler, disabled: bool, cx: &mut Context<Self>) -> Button {
