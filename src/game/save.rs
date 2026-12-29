@@ -113,16 +113,17 @@ mod tests {
         }
         let exe = std::fs::read(Path::new(&root).join(game::EXE)).unwrap();
         let save = Save::load(Path::new(&root), &exe).unwrap();
-        let encoded = save.with_language(TEXT_FIELD, "en-US").unwrap();
         let dir = std::env::temp_dir().join("fate-trigger-en-test");
         let copy = dir.join("localstorage.json");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::copy(&save.path, &copy).unwrap();
-        replace(&copy, encoded.as_bytes(), &dir.join("backups"), "test", |c| save.is_unchanged(c)).unwrap();
-        let plain = crypto::decode(&crypto::from_hex(&std::fs::read_to_string(&copy).unwrap()).unwrap(), &save.key).unwrap();
-        assert_eq!(&plain[value_span(&plain, TEXT_FIELD).unwrap()], "en-US");
-        let span = value_span(&save.plain, TEXT_FIELD).unwrap();
-        assert_eq!(plain, format!("{}en-US{}", &save.plain[..span.start], &save.plain[span.end..]));
+        for (field, language) in [(TEXT_FIELD, "en-US"), (VOICE_FIELD, "en")] {
+            let encoded = save.with_language(field, language).unwrap();
+            std::fs::copy(&save.path, &copy).unwrap();
+            replace(&copy, encoded.as_bytes(), &dir.join("backups"), "test", |c| save.is_unchanged(c)).unwrap();
+            let plain = crypto::decode(&crypto::from_hex(&std::fs::read_to_string(&copy).unwrap()).unwrap(), &save.key).unwrap();
+            let span = value_span(&save.plain, field).unwrap();
+            assert_eq!(plain, format!("{}{language}{}", &save.plain[..span.start], &save.plain[span.end..]));
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

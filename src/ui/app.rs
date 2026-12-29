@@ -209,9 +209,9 @@ impl FateApp {
         self.run("Removing patch", cx, move || jobs::remove(&root));
     }
 
-    pub fn set_language(&mut self, language: &'static str, cx: &mut Context<Self>) {
+    pub fn set_language(&mut self, field: &'static str, language: &'static str, cx: &mut Context<Self>) {
         let Some(root) = self.root() else { return };
-        self.run("Changing language", cx, move || jobs::set_language(&root, language).map(Outcome::Message));
+        self.run("Changing language", cx, move || jobs::set_language(&root, field, language).map(Outcome::Message));
     }
 
     pub fn restore_latest(&mut self, cx: &mut Context<Self>) {

@@ -74,7 +74,7 @@ pub fn install(root: &Path, analysis: &Analysis, lobby_fps: u32) -> Result<Outco
     let (base, user) = texts()?;
     let plan = analysis.plan(&base, &user);
     patch::install(root, &analysis.build(&plan, lobby_fps)?)?;
-    let language = match set_language(root, "en-US") {
+    let language = match set_language(root, save::TEXT_FIELD, "en-US") {
         Ok(_) => String::new(),
         Err(error) => {
             log::warn(format!("Text language not changed: {error:#}"));
@@ -91,16 +91,17 @@ pub fn remove(root: &Path) -> Result<Outcome> {
     Ok(Outcome::Message("Patch removed. The game uses its original files again.".into()))
 }
 
-/// Sets PDCCCurTxtLanguage, keeping a backup of the save.
-pub fn set_language(root: &Path, language: &str) -> Result<String> {
+/// Sets the text or voice language (`field`) in the save, keeping a backup.
+pub fn set_language(root: &Path, field: &str, language: &str) -> Result<String> {
+    let kind = if field == save::VOICE_FIELD { "Voice" } else { "Text" };
     let save = save::Save::load(root, &GameFiles::read_exe(root)?)?;
-    if save.language(save::TEXT_FIELD)? == language {
-        return Ok(format!("Text language is already {language}."));
+    if save.language(field)? == language {
+        return Ok(format!("{kind} language is already {language}."));
     }
-    let encoded = save.with_language(save::TEXT_FIELD, language)?;
+    let encoded = save.with_language(field, language)?;
     let backup = save::replace(&save.path, encoded.as_bytes(), &backups_dir(), &game::version(root), |c| save.is_unchanged(c))?;
-    log::info(format!("Text language changed to {language}, backup {}", backup.display()));
-    Ok(format!("Text language set to {language}."))
+    log::info(format!("{kind} language changed to {language}, backup {}", backup.display()));
+    Ok(format!("{kind} language set to {language}. Start the game to use it."))
 }
 
 pub fn restore_backup(root: &Path, backup: &Path) -> Result<Outcome> {

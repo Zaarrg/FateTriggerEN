@@ -14,6 +14,7 @@ Desktop app (Rust, gpui) that makes the Chinese **WeGame** version of Fate Trigg
 - switches the in-game text language to English (`localstorage.json`, with a backup first)
 - installs a small override pak with the English text the game is missing
 - optionally raises the lobby/menu frame-rate cap
+- lets you pick the text and voice language from everything in the game files (the CN game only offers Chinese)
 
 Game files are never modified. The patch is one extra file, `S1Game\Content\Paks\FateTriggerEN-Windows_P.pak`;
 **Remove patch** deletes it. Every key the app needs is found in the game exe on each run, so it is designed to keep
@@ -76,6 +77,9 @@ setting points somewhere else if needed (a raw file URL; empty means the default
   as `en` for other English Windows locales, the zh-Hans `Game.locres` with English in place of Chinese (some screens
   look text up in the native culture), and `WindowsEngine.ini` starting the game in en-US, plus
   `r.UserSettings.Lobby.MaxFPS` under `[ConsoleVariables]` when a lobby FPS is set.
+- **Voices**: the game files contain English, Japanese and Korean voices, but the CN language tables only allow
+  Chinese and the game resets any other choice. The patch puts the game's own international tables in their place;
+  the voice language itself is `PDCCCurAudioCulture` in the save.
   Written as an unsigned `_P` pak (version and compression names copied from the game), which loads after the
   base paks.
 

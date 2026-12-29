@@ -3,8 +3,10 @@
 // - zh-Hans Game.locres with English in place of Chinese, for text resolved through the native culture
 // - WindowsEngine.ini starting the game in en-US (the game only switches after login, and text read
 //   before that stays in the startup language), plus the lobby frame-rate CVar when set
+// - the international language tables in place of the CN ones, which only allow Chinese voices and
+//   make the game reset any other voice language in the save
 use crate::formats::locres::LocRes;
-use crate::formats::{crypto::Key, pak};
+use crate::formats::{crypto::Key, pak, uasset};
 use crate::game::{self, files::GameFiles};
 use crate::log;
 use crate::translation::files::TextFile;
@@ -20,6 +22,10 @@ const EN_FALLBACK_LOCRES: &str = "S1Game/Content/Localization/Game/en/Game.locre
 const ZH_LOCRES: &str = "S1Game/Content/Localization/Game/zh-Hans/Game.locres";
 const ENGINE_INI: &str = "S1Game/Config/Windows/WindowsEngine.ini";
 const FPS_CVAR: &str = "r.UserSettings.Lobby.MaxFPS";
+/// Which voice languages exist, and which one belongs to each text language.
+const VOICE_TABLES: [&str; 2] = ["DT_IllnAudioCultureSupportCfg", "DT_IllnLanguageSupportCfg"];
+const TABLES: &str = "S1Game/Content/DataTable";
+const CN_TABLES: &str = "S1Game/Content/L10N/Locale_Cn/DataTable";
 
 /// Everything read from the game that a patch needs. Building a patch from it is fast.
 pub struct Analysis {
@@ -29,6 +35,7 @@ pub struct Analysis {
     en_locres: Vec<u8>,
     zh_locres: Vec<u8>,
     engine_ini: Vec<u8>,
+    voice_tables: BTreeMap<String, Vec<u8>>,
     key: Key,
     footer: pak::Footer,
     /// Pak files that could not be read, see `GameFiles::skipped`.
@@ -47,9 +54,13 @@ impl Analysis {
         let en = LocRes::read(&en_locres)?.texts();
         log::info(format!("Game text tables: {} English, {} Chinese entries", en.len(), zh.len()));
         let engine_ini = files.read(ENGINE_INI)?;
+        let voice_tables = voice_tables(&mut files).unwrap_or_else(|error| {
+            log::warn(format!("Voice languages not unlocked: {error:#}"));
+            BTreeMap::new()
+        });
         let found = scan::scan(&mut files);
         log::info(format!("Scanned game files: {} Chinese texts", found.len()));
-        Ok(Self { found, zh, en, en_locres, zh_locres, engine_ini, key: files.key, footer: files.footer, skipped: files.skipped })
+        Ok(Self { found, zh, en, en_locres, zh_locres, engine_ini, voice_tables, key: files.key, footer: files.footer, skipped: files.skipped })
     }
 
     #[cfg(test)]
@@ -78,14 +89,27 @@ impl Analysis {
         if lobby_fps > 0 {
             ini = with_line(&ini, "ConsoleVariables", &format!("{FPS_CVAR}={lobby_fps}"));
         }
-        let files = BTreeMap::from([
+        let mut files = BTreeMap::from([
             (EN_LOCRES.to_string(), en.clone()),
             (EN_FALLBACK_LOCRES.to_string(), en),
             (ZH_LOCRES.to_string(), zh.write()),
             (ENGINE_INI.to_string(), ini),
         ]);
+        files.extend(self.voice_tables.clone());
         Ok(pak::write(&files, &self.key, &self.footer))
     }
+}
+
+/// The game's international voice tables, moved to where the CN client reads its own.
+pub fn voice_tables(files: &mut GameFiles) -> Result<BTreeMap<String, Vec<u8>>> {
+    let mut moved = BTreeMap::new();
+    for table in VOICE_TABLES {
+        let (header, data) = (files.read(&format!("{TABLES}/{table}.uasset"))?, files.read(&format!("{TABLES}/{table}.uexp"))?);
+        let cn = files.read(&format!("{CN_TABLES}/{table}.uasset"))?;
+        moved.insert(format!("{CN_TABLES}/{table}.uasset"), uasset::move_to(&header, data.len(), &cn).with_context(|| table.to_string())?);
+        moved.insert(format!("{CN_TABLES}/{table}.uexp"), data);
+    }
+    Ok(moved)
 }
 
 pub fn pak_path(root: &Path) -> PathBuf {

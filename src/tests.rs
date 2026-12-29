@@ -117,3 +117,20 @@ fn skips_unreadable_paks_and_prefers_hotfixes() {
     assert!(damaged.contains("patch_10000_p.pak") && damaged.contains("S1Game/a.uexp"), "{damaged}");
     assert!(["a_other_mod.pak", "empty.pak", "pakchunk1-Windows.pak"].iter().all(|name| skipped.contains(name)), "{skipped}");
 }
+
+/// The moved international language table must have the header of the real CN table, which has the
+/// same rows; only the package id and the data size may differ.
+#[test]
+fn voice_tables_get_the_cn_header() {
+    let Some(root) = root() else { return };
+    let mut files = GameFiles::open(&root, &GameFiles::read_exe(&root).unwrap()).unwrap();
+    let moved = crate::patch::voice_tables(&mut files).unwrap();
+    assert_eq!(moved.len(), 4);
+    let path = "S1Game/Content/L10N/Locale_Cn/DataTable/DT_IllnLanguageSupportCfg.uasset";
+    let (cn, ours) = (files.read(path).unwrap(), &moved[path]);
+    assert_eq!(cn.len(), ours.len());
+    let different: Vec<usize> = (0..cn.len()).filter(|&i| cn[i] != ours[i]).collect();
+    println!("different header bytes: {different:x?}");
+    // Package id 0x9d..0xad, bulk data start 0xe9, export size 0x366.
+    assert!(different.iter().all(|i| (0x9d..0xad).contains(i) || (0xe9..0xed).contains(i) || (0x366..0x36a).contains(i)));
+}

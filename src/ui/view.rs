@@ -1,12 +1,31 @@
 // Layout: header, two columns of cards that follow the window size, status bar.
 use super::app::FateApp;
+use crate::game::save::{TEXT_FIELD, VOICE_FIELD};
 use crate::{log, release};
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Disableable, h_flex, v_flex};
 use gpui_kit::*;
 
-type Handler = fn(&mut FateApp, &mut Context<FateApp>);
+/// Text languages in the game files (label, code); English first, as the patch completes it.
+const TEXT_LANGUAGES: [(&str, &str); 14] = [
+    ("English (patch)", "en-US"),
+    ("Chinese (Simplified)", "zh-Hans"),
+    ("Chinese (Traditional)", "zh-Hant"),
+    ("Japanese", "ja-JP"),
+    ("Korean", "ko-KR"),
+    ("French", "fr-FR"),
+    ("German", "de-DE"),
+    ("Italian", "it-IT"),
+    ("Polish", "pl-PL"),
+    ("Portuguese (Brazil)", "pt-BR"),
+    ("Russian", "ru-RU"),
+    ("Spanish (Spain)", "es-ES"),
+    ("Spanish (Mexico)", "es-MX"),
+    ("Thai", "th-TH"),
+];
+/// Voice languages in the game files; the CN game itself only offers Chinese.
+const VOICE_LANGUAGES: [(&str, &str); 4] = [("English", "en"), ("Chinese", "zh-Hans"), ("Japanese", "ja"), ("Korean", "ko")];
 
 impl Render for FateApp {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -27,8 +46,8 @@ impl Render for FateApp {
                     .gap_4()
                     .p_5()
                     .overflow_y_scroll()
-                    .child(column().child(self.game_card(cx)).child(self.patch_card(cx)).child(self.backup_card(cx)))
-                    .child(column().child(self.translation_card(cx)).child(self.settings_card(cx))),
+                    .child(column().child(self.game_card(cx)).child(self.patch_card(cx)).child(self.language_card(cx)))
+                    .child(column().child(self.translation_card(cx)).child(self.settings_card(cx)).child(self.backup_card(cx))),
             )
             .child(self.status_bar(cx))
     }
@@ -100,8 +119,7 @@ impl FateApp {
                     .gap_2()
                     .flex_wrap()
                     .child(self.button("install", install, ButtonVariant::Primary, FateApp::install, no_game, cx))
-                    .child(self.button("remove", "Remove patch", ButtonVariant::Danger, FateApp::remove, !installed, cx))
-                    .child(self.button("chinese", "Text to Chinese", ButtonVariant::Secondary, |app, cx| app.set_language("zh-Hans", cx), no_game, cx)),
+                    .child(self.button("remove", "Remove patch", ButtonVariant::Danger, FateApp::remove, !installed, cx)),
             )
     }
 
@@ -128,6 +146,25 @@ impl FateApp {
                 .child(self.button("merge", "Merge new.json", ButtonVariant::Secondary, FateApp::merge_new, false, cx)),
         )
         .child(muted("Fill in new.json, then Merge moves the filled texts into user.json, which wins over base.json.", cx))
+    }
+
+    fn language_card(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let info = self.info.clone().unwrap_or_default();
+        card("Languages", cx)
+            .child(self.language_buttons("Text", TEXT_FIELD, info.text_language, &TEXT_LANGUAGES, cx))
+            .child(muted("Only English is completed by the patch; the others use the game's own, partial translations. For full Chinese, also click Remove patch.", cx).text_xs())
+            .child(self.language_buttons("Voices", VOICE_FIELD, info.voice_language, &VOICE_LANGUAGES, cx))
+            .child(muted("English, Japanese and Korean voices need the patch: click Install or Reinstall English first, then choose here.", cx).text_xs())
+    }
+
+    /// One button per language, writing its code to `field` in the save. The current one is highlighted.
+    fn language_buttons(&self, title: &'static str, field: &'static str, current: Option<String>, languages: &'static [(&'static str, &'static str)], cx: &mut Context<Self>) -> Div {
+        let mut row = h_flex().gap_2().flex_wrap();
+        for (index, &(label, code)) in languages.iter().enumerate() {
+            let variant = if current.as_deref() == Some(code) { ButtonVariant::Primary } else { ButtonVariant::Secondary };
+            row = row.child(self.button((field, index), label, variant, move |app, cx| app.set_language(field, code, cx), current.is_none(), cx));
+        }
+        v_flex().gap_1p5().child(muted(title, cx)).child(row)
     }
 
     fn settings_card(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -183,7 +220,15 @@ impl FateApp {
             }))
     }
 
-    fn button(&self, id: &'static str, label: &'static str, variant: ButtonVariant, action: Handler, disabled: bool, cx: &mut Context<Self>) -> Button {
+    fn button(
+        &self,
+        id: impl Into<ElementId>,
+        label: &'static str,
+        variant: ButtonVariant,
+        action: impl Fn(&mut FateApp, &mut Context<FateApp>) + 'static,
+        disabled: bool,
+        cx: &mut Context<Self>,
+    ) -> Button {
         Button::new(id)
             .label(label)
             .with_variant(variant)
